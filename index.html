@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Netra Flix — Anime Streaming</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { inter: ['Inter', 'sans-serif'] },
+      colors: {
+        nf: { bg:'#0a0a0a', card:'#141414', accent:'#E50914', accentHover:'#ff1a25', surface:'#1a1a1a' }
+      }
+    }
+  }
+}
+</script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Inter',sans-serif;background:#0a0a0a;color:#fff;overflow-x:hidden}
+  ::-webkit-scrollbar{width:8px}
+  ::-webkit-scrollbar-track{background:#0a0a0a}
+  ::-webkit-scrollbar-thumb{background:#333;border-radius:4px}
+  ::-webkit-scrollbar-thumb:hover{background:#E50914}
+
+  #three-canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none}
+
+  .card-3d{perspective:1000px;cursor:pointer}
+  .card-3d-inner{transition:transform 0.15s ease-out,box-shadow 0.3s ease;transform-style:preserve-3d;border-radius:12px;overflow:hidden;position:relative}
+  .card-3d:hover .card-3d-inner{box-shadow:0 25px 60px rgba(229,9,20,0.25),0 0 40px rgba(229,9,20,0.1)}
+
+  .card-3d-inner::before{content:'';position:absolute;inset:-1px;border-radius:13px;background:linear-gradient(135deg,rgba(229,9,20,0),rgba(229,9,20,0));z-index:-1;transition:background 0.4s ease}
+  .card-3d:hover .card-3d-inner::before{background:linear-gradient(135deg,rgba(229,9,20,0.6),rgba(229,9,20,0),rgba(229,9,20,0.3))}
+
+  .hero-gradient{background:linear-gradient(to right,rgba(10,10,10,0.95) 0%,rgba(10,10,10,0.7) 50%,rgba(10,10,10,0.2) 100%)}
+  .hero-bottom-fade{background:linear-gradient(to top,#0a0a0a 0%,transparent 100%)}
+
+  .card-overlay{opacity:0;transition:opacity 0.3s ease}
+  .card-3d:hover .card-overlay{opacity:1}
+  .card-3d:hover .card-img{transform:scale(1.08);filter:brightness(0.5)}
+  .card-img{transition:transform 0.5s ease,filter 0.5s ease}
+
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+  .float-1{animation:float 6s ease-in-out infinite}
+  .float-2{animation:float 6s ease-in-out infinite 1s}
+  .float-3{animation:float 6s ease-in-out infinite 2s}
+
+  @keyframes pulseGlow{0%,100%{box-shadow:0 0 20px rgba(229,9,20,0.3)}50%{box-shadow:0 0 40px rgba(229,9,20,0.6),0 0 80px rgba(229,9,20,0.2)}}
+  .pulse-glow{animation:pulseGlow 3s ease-in-out infinite}
+
+  @keyframes slideUp{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes slideLeft{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:translateX(0)}}
+  @keyframes scaleIn{from{opacity:0;transform:scale(0.8)}to{opacity:1;transform:scale(1)}}
+
+  .animate-slide-up{animation:slideUp 0.8s ease-out forwards}
+  .animate-slide-left{animation:slideLeft 0.8s ease-out forwards}
+  .animate-scale-in{animation:scaleIn 0.6s ease-out forwards}
+
+  .scroll-row{scrollbar-width:none;-ms-overflow-style:none}
+  .scroll-row::-webkit-scrollbar{display:none}
+
+  .nav-blur{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+
+  .genre-badge{background:rgba(229,9,20,0.15);border:1px solid rgba(229,9,20,0.3);transition:all 0.3s ease}
+  .genre-badge:hover{background:rgba(229,9,20,0.3);border-color:rgba(229,9,20,0.6);transform:translateY(-2px)}
+
+  @keyframes toastIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+  @keyframes toastOut{from{transform:translateX(0);opacity:1}to{transform:translateX(100%);opacity:0}}
+  .toast-in{animation:toastIn 0.4s ease-out forwards}
+  .toast-out{animation:toastOut 0.4s ease-in forwards}
+
+  .modal-backdrop{background:rgba(0,0,0,0.85);backdrop-filter:blur(8px)}
+
+  .search-expand{transition:width 0.4s cubic-bezier(0.4,0,0.2,1)}
+
+  .scroll-btn{transition:all 0.3s ease;opacity:0}
+  .scroll-container:hover .scroll-btn{opacity:1}
+  .scroll-btn:hover{background:rgba(229,9,20,0.8)!important}
+
+  .section-divider{background:linear-gradient(90deg,transparent,rgba(229,9,20,0.3),transparent);height:1px}
+</style>
+</head>
+<body class="font-inter">
+
+<canvas id="three-canvas"></canvas>
+
+<div id="toast-container" class="fixed top-24 right-6 z-[200] flex flex-col gap-3"></div>
+
+<div id="episode-modal" class="fixed inset-0 z-[150] hidden items-center justify-center modal-backdrop">
+  <div class="relative bg-nf-surface rounded-2xl max-w-2xl w-full mx-4 overflow-hidden animate-scale-in border border-white/10">
+    <button onclick="closeModal()" class="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors">
+      <i data-lucide="x" class="w-4 h-4"></i>
+    </button>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<nav id="navbar" class="fixed top-0 left-0 w-full z-[100] transition-all duration-500">
+  <div class="max-w-[1400px] mx-auto px-6 h-20 flex items-center justify-between">
+    <a href="#" class="flex items-center gap-2 group">
+      <div class="relative">
+        <div class="w-10 h-10 bg-nf-accent rounded-lg flex items-center justify-center font-black text-lg transform group-hover:rotate-12 transition-transform duration-300">N</div>
+        <div class="absolute inset-0 bg-nf-accent rounded-lg blur-lg opacity-40 group-hover:opacity-70 transition-opacity"></div>
+      </div>
+      <span class="text-xl font-bold tracking-tight">Netra<span class="text-nf-accent">Flix</span></span>
+    </a>
+    <div class="hidden lg:flex items-center gap-8">
+      <a href="#" class="text-sm font-medium text-white hover:text-nf-accent transition-colors">Home</a>
+      <a href="#trending" class="text-sm font-medium text-white/60 hover:text-nf-accent transition-colors">Trending</a>
+      <a href="#genres" class="text-sm font-medium text-white/60 hover:text-nf-accent transition-colors">Genres</a>
+      <a href="#popular" class="text-sm font-medium text-white/60 hover:text-nf-accent transition-colors">Popular</a>
+      <a href="#schedule" class="text-sm font-medium text-white/60 hover:text-nf-accent transition-colors">Schedule</a>
+    </div>
+    <div class="flex items-center gap-4">
+      <div class="relative flex items-center">
+        <input id="search-input" type="text" placeholder="Search anime..." class="search-expand w-0 lg:w-0 focus:w-56 bg-white/10 border border-white/10 rounded-full pl-10 pr-4 py-2 text-sm outline-none focus:border-nf-accent/50 transition-all placeholder:text-white/30" onfocus="this.style.width='14rem'" onblur="if(!this.value)this.style.width='0'">
+        <i data-lucide="search" class="absolute left-3 w-4 h-4 text-white/50 pointer-events-none"></i>
+      </div>
+      <button onclick="showToast('Bookmarks coming soon!')" class="hidden lg:flex w-10 h-10 items-center justify-center rounded-full bg-white/5 hover:bg-white/10 transition-colors">
+        <i data-lucide="bookmark" class="w-4 h-4 text-white/60"></i>
+      </button>
+      <button onclick="randomAnime()" class="hidden lg:flex w-10 h-10 items-center justify-center rounded-full bg-white/5 hover:bg-nf-accent/20 transition-colors group" title="Random Anime">
+        <i data-lucide="shuffle" class="w-4 h-4 text-white/60 group-hover:text-nf-accent transition-colors"></i>
+      </button>
+      <button id="mobile-menu-btn" class="lg:hidden w-10 h-10 flex items-center justify-center rounded-full bg-white/5" onclick="toggleMobileMenu()">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+      </button>
+    </div>
+  </div>
+  <div id="mobile-menu" class="lg:hidden hidden bg-nf-bg/95 nav-blur border-t border-white/5">
+    <div class="px-6 py-4 flex flex-col gap-3">
+      <a href="#" class="py-2 text-sm font-medium text-white">Home</a>
+      <a href="#trending" class="py-2 text-sm font-medium text-white/60">Trending</a>
+      <a href="#genres" class="py-2 text-sm font-medium text-white/60">Genres</a>
+      <a href="#popular" class="py-2 text-sm font-medium text-white/60">Popular</a>
+      <a href="#schedule" class="py-2 text-sm font-medium text-white/60">Schedule</a>
+    </div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section id="hero" class="relative min-h-screen flex items-center overflow-hidden">
+  <div class="absolute inset-0">
+    <img src="https://cdn.myanimelist.net/images/anime/1015/138006.jpg" alt="Hero" class="w-full h-full object-cover object-center" style="object-position: 30% 20%">
+    <div class="hero-gradient absolute inset-0"></div>
+    <div class="hero-bottom-fade absolute bottom-0 left-0 w-full h-48"></div>
+  </div>
+  <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-32 pb-20 lg:pb-32 grid lg:grid-cols-2 gap-12 items-center w-full">
+    <div class="animate-slide-up">
+      <div class="inline-flex items-center gap-2 bg-nf-accent/10 border border-nf-accent/30 rounded-full px-4 py-1.5 mb-6">
+        <span class="w-2 h-2 bg-nf-accent rounded-full animate-pulse"></span>
+        <span class="text-xs font-semibold text-nf-accent uppercase tracking-wider">Now Streaming</span>
+      </div>
+      <h1 class="text-4xl sm:text-5xl lg:text-7xl font-black leading-[0.95] tracking-tight mb-6">
+        <span class="bg-gradient-to-r from-white via-white to-white/50 bg-clip-text text-transparent">Your Anime</span><br>
+        <span class="text-nf-accent">Universe</span>
+      </h1>
+      <p class="text-base lg:text-lg text-white/50 max-w-md mb-8 leading-relaxed font-light">
+        Watch thousands of anime episodes in HD quality with subtitles and dubbing. New episodes added daily.
+      </p>
+      <div class="flex flex-wrap gap-4 mb-8">
+        <button onclick="showToast('▶ Starting playback...')" class="group flex items-center gap-3 bg-nf-accent hover:bg-nf-accentHover text-white font-semibold px-8 py-4 rounded-xl transition-all duration-300 hover:scale-105 hover:shadow-[0_0_40px_rgba(229,9,20,0.4)] pulse-glow">
+          <i data-lucide="play" class="w-5 h-5 fill-current"></i>
+          Watch Now
+        </button>
+        <button onclick="showToast('✓ Added to your list!')" class="flex items-center gap-3 bg-white/10 hover:bg-white/20 text-white font-medium px-8 py-4 rounded-xl transition-all duration-300 hover:scale-105 border border-white/10">
+          <i data-lucide="plus" class="w-5 h-5"></i>
+          My List
+        </button>
+      </div>
+      <div class="flex gap-8">
+        <div><div class="text-2xl font-bold">10K+</div><div class="text-xs text-white/40 uppercase tracking-wider">Anime</div></div>
+        <div><div class="text-2xl font-bold">50K+</div><div class="text-xs text-white/40 uppercase tracking-wider">Episodes</div></div>
+        <div><div class="text-2xl font-bold">HD</div><div class="text-xs text-white/40 uppercase tracking-wider">Quality</div></div>
+      </div>
+    </div>
+    <div class="hidden lg:flex justify-center animate-slide-left">
+      <div class="relative float-1">
+        <div class="w-72 h-[420px] rounded-2xl overflow-hidden shadow-2xl shadow-nf-accent/20 border border-white/10 transform hover:scale-105 transition-transform duration-700" style="transform:perspective(800px) rotateY(-5deg) rotateX(2deg)">
+          <img src="https://cdn.myanimelist.net/images/anime/1000/110531.jpg" alt="Jujutsu Kaisen" class="w-full h-full object-cover">
+          <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent"></div>
+          <div class="absolute bottom-0 p-6">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="bg-nf-accent text-white text-[10px] font-bold px-2 py-0.5 rounded">HOT</span>
+              <span class="text-yellow-400 text-xs flex items-center gap-1"><i data-lucide="star" class="w-3 h-3 fill-current"></i> 9.0</span>
+            </div>
+            <h3 class="text-lg font-bold">Jujutsu Kaisen</h3>
+            <p class="text-xs text-white/50 mt-1">Season 2 • Now Airing</p>
+          </div>
+        </div>
+        <div class="absolute -top-6 -right-6 w-20 h-20 bg-nf-accent/20 rounded-2xl backdrop-blur-sm border border-nf-accent/30 flex items-center justify-center float-2">
+          <i data-lucide="tv" class="w-8 h-8 text-nf-accent"></i>
+        </div>
+        <div class="absolute -bottom-4 -left-8 bg-nf-surface/90 backdrop-blur rounded-xl p-3 border border-white/10 float-3">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 bg-green-500/20 rounded-full flex items-center justify-center">
+              <i data-lucide="users" class="w-4 h-4 text-green-400"></i>
+            </div>
+            <div>
+              <div class="text-xs font-bold">12.4K</div>
+              <div class="text-[10px] text-white/40">Watching Now</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="absolute bottom-8 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 animate-bounce">
+    <span class="text-[10px] uppercase tracking-[0.2em] text-white/30">Scroll</span>
+    <i data-lucide="chevron-down" class="w-4 h-4 text-white/30"></i>
+  </div>
+</section>
+
+<!-- TRENDING -->
+<section id="trending" class="relative z-10 py-16 lg:py-24">
+  <div class="max-w-[1400px] mx-auto px-6">
+    <div class="flex items-end justify-between mb-8">
+      <div>
+        <span class="text-xs font-bold text-nf-accent uppercase tracking-[0.2em]">Top Picks</span>
+        <h2 class="text-3xl lg:text-4xl font-bold mt-2 tracking-tight">Trending Now</h2>
+      </div>
+      <a href="#" class="text-sm text-white/40 hover:text-nf-accent transition-colors flex items-center gap-1">View All <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
+    </div>
+    <div class="relative scroll-container">
+      <div id="trending-row" class="flex gap-4 overflow-x-auto scroll-row pb-4"></div>
+      <button onclick="scrollRow('trending-row',-1)" class="scroll-btn absolute left-0 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/80 rounded-full flex items-center justify-center z-10 border border-white/10"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+      <button onclick="scrollRow('trending-row',1)" class="scroll-btn absolute right-0 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/80 rounded-full flex items-center justify-center z-10 border border-white/10"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+    </div>
+  </div>
+</section>
+
+<div class="section-divider max-w-[1400px] mx-auto"></div>
+
+<!-- GENRES -->
+<section id="genres" class="relative z-10 py-16 lg:py-24">
+  <div class="max-w-[1400px] mx-auto px-6">
+    <div class="text-center mb-12">
+      <span class="text-xs font-bold text-nf-accent uppercase tracking-[0.2em]">Explore</span>
+      <h2 class="text-3xl lg:text-4xl font-bold mt-2 tracking-tight">Browse by Genre</h2>
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3" id="genre-grid"></div>
+  </div>
+</section>
+
+<div class="section-divider max-w-[1400px] mx-auto"></div>
+
+<!-- POPULAR -->
+<section id="popular" class="relative z-10 py-16 lg:py-24">
+  <div class="max-w-[1400px] mx-auto px-6">
+    <div class="flex items-end justify-between mb-8">
+      <div>
+        <span class="text-xs font-bold text-nf-accent uppercase tracking-[0.2em]">Most Watched</span>
+        <h2 class="text-3xl lg:text-4xl font-bold mt-2 tracking-tight">Popular Anime</h2>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="filterPopular('all')" class="filter-btn active text-xs font-semibold px-4 py-2 rounded-full bg-nf-accent text-white transition-all" data-filter="all">All</button>
+        <button onclick="filterPopular('action')" class="filter-btn text-xs font-semibold px-4 py-2 rounded-full bg-white/5 text-white/50 hover:text-white transition-all" data-filter="action">Action</button>
+        <button onclick="filterPopular('romance')" class="filter-btn text-xs font-semibold px-4 py-2 rounded-full bg-white/5 text-white/50 hover:text-white transition-all" data-filter="romance">Romance</button>
+        <button onclick="filterPopular('fantasy')" class="filter-btn text-xs font-semibold px-4 py-2 rounded-full bg-white/5 text-white/50 hover:text-white transition-all" data-filter="fantasy">Fantasy</button>
+      </div>
+    </div>
+    <div id="popular-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"></div>
+  </div>
+</section>
+
+<div class="section-divider max-w-[1400px] mx-auto"></div>
+
+<!-- RECENTLY UPDATED -->
+<section class="relative z-10 py-16 lg:py-24">
+  <div class="max-w-[1400px] mx-auto px-6">
+    <div class="flex items-end justify-between mb-8">
+      <div>
+        <span class="text-xs font-bold text-nf-accent uppercase tracking-[0.2em]">Fresh Episodes</span>
+        <h2 class="text-3xl lg:text-4xl font-bold mt-2 tracking-tight">Recently Updated</h2>
+      </div>
+      <a href="#" class="text-sm text-white/40 hover:text-nf-accent transition-colors flex items-center gap-1">View All <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
+    </div>
+    <div id="recent-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </div>
+</section>
+
+<div class="section-divider max-w-[1400px] mx-auto"></div>
+
+<!-- SCHEDULE -->
+<section id="schedule" class="relative z-10 py-16 lg:py-24">
+  <div class="max-w-[1400px] mx-auto px-6">
+    <div class="text-center mb-12">
+      <span class="text-xs font-bold text-nf-accent uppercase tracking-[0.2em]">Never Miss</span>
+      <h2 class="text-3xl lg:text-4xl font-bold mt-2 tracking-tight">Weekly Schedule</h2>
+    </div>
+    <div class="flex gap-2 justify-center mb-8 overflow-x-auto scroll-row pb-2" id="day-tabs"></div>
+    <div id="schedule-content" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </div>
+</section>
+
+<div class="section-divider max-w-[1400px] mx-auto"></div>
+
+<!-- TOP 10 -->
+<section class="relative z-10 py-16 lg:py-24">
+  <div class="max-w-[1400px] mx-auto px-6">
+    <div class="mb-8">
+      <span class="text-xs font-bold text-nf-accent uppercase tracking-[0.2em]">Hall of Fame</span>
+      <h2 class="text-3xl lg:text-4xl font-bold mt-2 tracking-tight">Top 10 This Week</h2>
+    </div>
+    <div id="top10-row" class="flex gap-6 overflow-x-auto scroll-row pb-4"></div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer class="relative z-10 border-t border-white/5 mt-16">
+  <div class="max-w-[1400px] mx-auto px-6 py-16">
+    <div class="grid md:grid-cols-4 gap-12">
+      <div class="md:col-span-1">
+        <div class="flex items-center gap-2 mb-4">
+          <div class="w-10 h-10 bg-nf-accent rounded-lg flex items-center justify-center font-black text-lg">N</div>
+          <span class="text-xl font-bold tracking-tight">Netra<span class="text-nf-accent">Flix</span></span>
+        </div>
+        <p class="text-sm text-white/30 leading-relaxed mb-6">Your ultimate destination for anime streaming. Watch thousands of titles in HD quality.</p>
+        <div class="flex gap-3">
+          <a href="#" class="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-nf-accent/20 hover:text-nf-accent transition-all"><i data-lucide="twitter" class="w-4 h-4"></i></a>
+          <a href="#" class="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-nf-accent/20 hover:text-nf-accent transition-all"><i data-lucide="instagram" class="w-4 h-4"></i></a>
+          <a href="#" class="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-nf-accent/20 hover:text-nf-accent transition-all"><i data-lucide="youtube" class="w-4 h-4"></i></a>
+          <a href="#" class="w-9 h-9 rounded-full bg-white/5 flex items-center justify-center hover:bg-nf-accent/20 hover:text-nf-accent transition-all"><i data-lucide="message-circle" class="w-4 h-4"></i></a>
+        </div>
+      </div>
+      <div>
+        <h4 class="font-semibold text-sm uppercase tracking-wider mb-4 text-white/60">Browse</h4>
+        <div class="flex flex-col gap-2.5">
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Popular Anime</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">New Releases</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Genres</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Random Anime</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Manga</a>
+        </div>
+      </div>
+      <div>
+        <h4 class="font-semibold text-sm uppercase tracking-wider mb-4 text-white/60">Help</h4>
+        <div class="flex flex-col gap-2.5">
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">FAQ</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Contact Us</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">DMCA</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Terms of Service</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Privacy Policy</a>
+        </div>
+      </div>
+      <div>
+        <h4 class="font-semibold text-sm uppercase tracking-wider mb-4 text-white/60">Community</h4>
+        <div class="flex flex-col gap-2.5">
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Discord</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Reddit</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Twitter</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Feedback</a>
+          <a href="#" class="text-sm text-white/30 hover:text-nf-accent transition-colors">Blog</a>
+        </div>
+      </div>
+    </div>
+    <div class="border-t border-white/5 mt-12 pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
+      <p class="text-xs text-white/20">© 2025 NetraFlix. All rights reserved. This is a demo website.</p>
+      <p class="text-xs text-white/20">Made with <span class="text-nf-accent">♥</span> for anime fans</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+// ============ DATA WITH REAL ANIME POSTERS ============
+const animeData = [
+  { id:1, title:"Attack on Titan", genre:"action", rating:9.2, episodes:87, status:"Completed", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/10/47347.jpg" },
+  { id:2, title:"Jujutsu Kaisen", genre:"action", rating:9.0, episodes:48, status:"Airing", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1000/110531.jpg" },
+  { id:3, title:"Demon Slayer", genre:"action", rating:8.9, episodes:55, status:"Airing", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1286/99889.jpg" },
+  { id:4, title:"One Piece", genre:"action", rating:9.1, episodes:1100, status:"Airing", sub:"Sub", poster:"https://cdn.myanimelist.net/images/anime/1244/138851.jpg" },
+  { id:5, title:"My Hero Academia", genre:"action", rating:8.5, episodes:138, status:"Airing", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1908/135431.jpg" },
+  { id:6, title:"Spy x Family", genre:"romance", rating:8.8, episodes:37, status:"Airing", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1441/139629.jpg" },
+  { id:7, title:"Fruits Basket", genre:"romance", rating:8.7, episodes:63, status:"Completed", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1613/102576.jpg" },
+  { id:8, title:"Horimiya", genre:"romance", rating:8.4, episodes:13, status:"Completed", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1695/111486.jpg" },
+  { id:9, title:"Your Lie in April", genre:"romance", rating:8.6, episodes:22, status:"Completed", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/3/67177.jpg" },
+  { id:10, title:"Mushoku Tensei", genre:"fantasy", rating:8.9, episodes:34, status:"Airing", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1539/135193.jpg" },
+  { id:11, title:"Re:Zero", genre:"fantasy", rating:8.6, episodes:50, status:"Airing", sub:"Sub", poster:"https://cdn.myanimelist.net/images/anime/1444/108005.jpg" },
+  { id:12, title:"Solo Leveling", genre:"action", rating:9.0, episodes:12, status:"Airing", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1402/142838.jpg" },
+  { id:13, title:"Chainsaw Man", genre:"action", rating:8.8, episodes:12, status:"Airing", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1806/126216.jpg" },
+  { id:14, title:"Violet Evergarden", genre:"romance", rating:9.0, episodes:13, status:"Completed", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1795/95088.jpg" },
+  { id:15, title:"Made in Abyss", genre:"fantasy", rating:8.7, episodes:25, status:"Airing", sub:"Sub", poster:"https://cdn.myanimelist.net/images/anime/6/86733.jpg" },
+  { id:16, title:"Overlord", genre:"fantasy", rating:8.3, episodes:52, status:"Completed", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/7/88019.jpg" },
+  { id:17, title:"Vinland Saga", genre:"action", rating:8.8, episodes:48, status:"Completed", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1500/103005.jpg" },
+  { id:18, title:"Kaguya-sama", genre:"romance", rating:8.7, episodes:37, status:"Completed", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1295/106551.jpg" },
+  { id:19, title:"Mob Psycho 100", genre:"action", rating:8.6, episodes:37, status:"Completed", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/8/80356.jpg" },
+  { id:20, title:"To Your Eternity", genre:"fantasy", rating:8.4, episodes:40, status:"Airing", sub:"Sub", poster:"https://cdn.myanimelist.net/images/anime/1980/115446.jpg" },
+  { id:21, title:"Bocchi the Rock", genre:"romance", rating:8.5, episodes:12, status:"Completed", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1448/127956.jpg" },
+  { id:22, title:"Oshi no Ko", genre:"romance", rating:9.1, episodes:23, status:"Airing", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1812/134736.jpg" },
+  { id:23, title:"Frieren", genre:"fantasy", rating:9.3, episodes:28, status:"Airing", sub:"Sub & Dub", poster:"https://cdn.myanimelist.net/images/anime/1015/138006.jpg" },
+  { id:24, title:"Dandadan", genre:"action", rating:8.7, episodes:12, status:"Airing", sub:"Sub", poster:"https://cdn.myanimelist.net/images/anime/1032/142832.jpg" },
+];
+
+const genres = [
+  { name:"Action", icon:"swords", color:"#E50914" },
+  { name:"Romance", icon:"heart", color:"#ec4899" },
+  { name:"Fantasy", icon:"sparkles", color:"#a855f7" },
+  { name:"Comedy", icon:"smile", color:"#eab308" },
+  { name:"Horror", icon:"skull", color:"#6b21a8" },
+  { name:"Sci-Fi", icon:"cpu", color:"#06b6d4" },
+  { name:"Slice of Life", icon:"coffee", color:"#22c55e" },
+  { name:"Sports", icon:"trophy", color:"#f97316" },
+  { name:"Mystery", icon:"eye", color:"#64748b" },
+  { name:"Mecha", icon:"bot", color:"#ef4444" },
+  { name:"Music", icon:"music", color:"#d946ef" },
+  { name:"Isekai", icon:"globe", color:"#3b82f6" },
+];
+
+const scheduleData = {
+  "Mon":["Frieren","Solo Leveling","Dandadan"],
+  "Tue":["One Piece","My Hero Academia","Overlord"],
+  "Wed":["Jujutsu Kaisen","Chainsaw Man","Mob Psycho"],
+  "Thu":["Mushoku Tensei","Re:Zero","To Your Eternity"],
+  "Fri":["Oshi no Ko","Spy x Family","Kaguya-sama"],
+  "Sat":["Demon Slayer","Vinland Saga","Bocchi the Rock"],
+  "Sun":["Attack on Titan","Violet Evergarden","Made in Abyss"],
+};
+
+// ============ THREE.JS ============
+(function(){
+  const canvas=document.getElementById('three-canvas');
+  const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
+  renderer.setSize(window.innerWidth,window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(60,window.innerWidth/window.innerHeight,0.1,100);
+  camera.position.z=5;
+
+  const particleCount=1800;
+  const positions=new Float32Array(particleCount*3);
+  const colors=new Float32Array(particleCount*3);
+  const sizes=new Float32Array(particleCount);
+  const speeds=new Float32Array(particleCount);
+
+  for(let i=0;i<particleCount;i++){
+    positions[i*3]=(Math.random()-0.5)*20;
+    positions[i*3+1]=(Math.random()-0.5)*20;
+    positions[i*3+2]=(Math.random()-0.5)*15;
+    sizes[i]=Math.random()*3+0.5;
+    speeds[i]=Math.random()*0.5+0.2;
+    colors[i*3]=0.9+Math.random()*0.1;
+    colors[i*3+1]=Math.random()*0.15;
+    colors[i*3+2]=Math.random()*0.1;
+  }
+
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  geometry.setAttribute('size',new THREE.BufferAttribute(sizes,1));
+
+  const vertexShader=`
+    attribute float size;
+    varying vec3 vColor;
+    void main(){
+      vColor=color;
+      vec4 mvPosition=modelViewMatrix*vec4(position,1.0);
+      gl_PointSize=size*(300.0/-mvPosition.z);
+      gl_Position=projectionMatrix*mvPosition;
+    }
+  `;
+  const fragmentShader=`
+    varying vec3 vColor;
+    void main(){
+      float d=length(gl_PointCoord-vec2(0.5));
+      if(d>0.5)discard;
+      float alpha=1.0-smoothstep(0.2,0.5,d);
+      gl_FragColor=vec4(vColor,alpha*0.6);
+    }
+  `;
+  const material=new THREE.ShaderMaterial({vertexShader,fragmentShader,vertexColors:true,transparent:true,depthWrite:false});
+  const particles=new THREE.Points(geometry,material);
+  scene.add(particles);
+
+  const shapes=[];
+  const shapeMaterial=new THREE.MeshBasicMaterial({color:0xE50914,wireframe:true,transparent:true,opacity:0.08});
+  for(let i=0;i<6;i++){
+    let geo;
+    const type=Math.floor(Math.random()*3);
+    if(type===0)geo=new THREE.IcosahedronGeometry(0.8+Math.random()*0.5,1);
+    else if(type===1)geo=new THREE.OctahedronGeometry(0.6+Math.random()*0.4,0);
+    else geo=new THREE.TorusGeometry(0.5+Math.random()*0.3,0.15,8,16);
+    const mesh=new THREE.Mesh(geo,shapeMaterial.clone());
+    mesh.position.set((Math.random()-0.5)*12,(Math.random()-0.5)*8,(Math.random()-0.5)*6-3);
+    mesh.rotation.set(Math.random()*Math.PI,Math.random()*Math.PI,0);
+    mesh.userData={rotSpeed:{x:(Math.random()-0.5)*0.01,y:(Math.random()-0.5)*0.01,z:(Math.random()-0.5)*0.005},floatSpeed:Math.random()*0.3+0.1,floatOffset:Math.random()*Math.PI*2,origY:mesh.position.y};
+    scene.add(mesh);shapes.push(mesh);
+  }
+
+  let mouseX=0,mouseY=0;
+  document.addEventListener('mousemove',(e)=>{mouseX=(e.clientX/window.innerWidth-0.5)*2;mouseY=(e.clientY/window.innerHeight-0.5)*2});
+
+  let time=0;
+  function animate(){
+    requestAnimationFrame(animate);time+=0.01;
+    const pos=geometry.attributes.position.array;
+    for(let i=0;i<particleCount;i++){pos[i*3+1]+=Math.sin(time*speeds[i]+i)*0.002;pos[i*3]+=Math.cos(time*speeds[i]*0.5+i)*0.001}
+    geometry.attributes.position.needsUpdate=true;
+    particles.rotation.y+=0.0003;particles.rotation.x+=0.0001;
+    shapes.forEach(s=>{s.rotation.x+=s.userData.rotSpeed.x;s.rotation.y+=s.userData.rotSpeed.y;s.rotation.z+=s.userData.rotSpeed.z;s.position.y=s.userData.origY+Math.sin(time*s.userData.floatSpeed+s.userData.floatOffset)*0.5});
+    camera.position.x+=(mouseX*0.5-camera.position.x)*0.02;camera.position.y+=(-mouseY*0.3-camera.position.y)*0.02;camera.lookAt(scene.position);
+    renderer.render(scene,camera);
+  }
+  animate();
+  window.addEventListener('resize',()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight)});
+})();
+
+// ============ CARD GENERATORS ============
+function createAnimeCard(anime,rank=null){
+  const stars='★'.repeat(Math.round(anime.rating/2))+'☆'.repeat(5-Math.round(anime.rating/2));
+  return `
+    <div class="card-3d group" onmousemove="tiltCard(event,this)" onmouseleave="resetCard(this)" onclick="openModal(${anime.id})">
+      <div class="card-3d-inner bg-nf-card">
+        ${rank?`<div class="absolute -left-1 top-4 z-20 text-6xl font-black text-white/10 select-none" style="font-size:5rem;line-height:1;-webkit-text-stroke:2px rgba(229,9,20,0.3)">${rank}</div>`:''}
+        <div class="relative overflow-hidden aspect-[3/4]">
+          <img src="${anime.poster}" alt="${anime.title}" class="card-img w-full h-full object-cover" loading="lazy" onerror="this.src='https://cdn.myanimelist.net/images/anime/4/19644.jpg'">
+          <div class="card-overlay absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex flex-col justify-end p-4">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="bg-nf-accent/90 text-white text-[9px] font-bold px-2 py-0.5 rounded">${anime.status}</span>
+              <span class="text-[10px] text-yellow-400">${stars}</span>
+            </div>
+            <h3 class="text-sm font-bold leading-tight">${anime.title}</h3>
+            <p class="text-[10px] text-white/40 mt-1">${anime.episodes} Episodes • ${anime.sub}</p>
+            <div class="flex gap-2 mt-3">
+              <button onclick="event.stopPropagation();showToast('▶ Playing ${anime.title}')" class="flex-1 bg-nf-accent hover:bg-nf-accentHover text-white text-[10px] font-semibold py-1.5 rounded-lg flex items-center justify-center gap-1 transition-colors">
+                <i data-lucide="play" class="w-3 h-3 fill-current"></i> Watch
+              </button>
+              <button onclick="event.stopPropagation();showToast('✓ ${anime.title} added to list')" class="w-8 bg-white/10 hover:bg-white/20 rounded-lg flex items-center justify-center transition-colors">
+                <i data-lucide="bookmark" class="w-3 h-3"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="p-3">
+          <h3 class="text-xs font-semibold truncate">${anime.title}</h3>
+          <div class="flex items-center justify-between mt-1">
+            <span class="text-[10px] text-white/30 capitalize">${anime.genre}</span>
+            <span class="text-[10px] text-yellow-400 flex items-center gap-0.5"><i data-lucide="star" class="w-2.5 h-2.5 fill-current"></i>${anime.rating}</span>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function createRecentCard(anime,ep){
+  return `
+    <div class="card-3d group" onmousemove="tiltCard(event,this)" onmouseleave="resetCard(this)" onclick="openModal(${anime.id})">
+      <div class="card-3d-inner bg-nf-card flex overflow-hidden h-32 sm:h-36">
+        <div class="relative w-28 sm:w-32 flex-shrink-0 overflow-hidden">
+          <img src="${anime.poster}" alt="${anime.title}" class="card-img w-full h-full object-cover" loading="lazy" onerror="this.src='https://cdn.myanimelist.net/images/anime/4/19644.jpg'">
+          <div class="absolute inset-0 bg-gradient-to-r from-transparent to-nf-card/50"></div>
+        </div>
+        <div class="flex flex-col justify-center p-4 flex-1 min-w-0">
+          <span class="text-[9px] font-bold text-nf-accent uppercase tracking-wider">Episode ${ep}</span>
+          <h3 class="text-sm font-bold truncate mt-1">${anime.title}</h3>
+          <p class="text-[10px] text-white/30 mt-1">${anime.sub} • ${anime.genre}</p>
+          <div class="flex items-center gap-2 mt-3">
+            <button onclick="event.stopPropagation();showToast('▶ Playing ${anime.title} Ep.${ep}')" class="bg-nf-accent hover:bg-nf-accentHover text-white text-[10px] font-semibold px-3 py-1 rounded-lg flex items-center gap-1 transition-colors">
+              <i data-lucide="play" class="w-3 h-3 fill-current"></i> Play
+            </button>
+            <span class="text-[10px] text-yellow-400 flex items-center gap-0.5"><i data-lucide="star" class="w-2.5 h-2.5 fill-current"></i>${anime.rating}</span>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ============ POPULATE ============
+const trendingRow=document.getElementById('trending-row');
+trendingRow.innerHTML=animeData.slice(0,12).map(a=>`<div class="flex-shrink-0 w-44 sm:w-48">${createAnimeCard(a)}</div>`).join('');
+
+const popularGrid=document.getElementById('popular-grid');
+function renderPopular(filter='all'){
+  const filtered=filter==='all'?animeData:animeData.filter(a=>a.genre===filter);
+  popularGrid.innerHTML=filtered.slice(0,12).map(a=>createAnimeCard(a)).join('');
+  lucide.createIcons();
+}
+renderPopular();
+
+const recentGrid=document.getElementById('recent-grid');
+recentGrid.innerHTML=animeData.filter(a=>a.status==='Airing').slice(0,6).map(a=>createRecentCard(a,Math.floor(Math.random()*20)+1)).join('');
+
+const genreGrid=document.getElementById('genre-grid');
+genreGrid.innerHTML=genres.map(g=>`
+  <button onclick="showToast('Browsing ${g.name} anime...')" class="genre-badge rounded-xl p-4 flex flex-col items-center gap-2 group">
+    <i data-lucide="${g.icon}" class="w-6 h-6 transition-colors" style="color:${g.color}"></i>
+    <span class="text-xs font-semibold">${g.name}</span>
+  </button>
+`).join('');
+
+const dayTabs=document.getElementById('day-tabs');
+const days=Object.keys(scheduleData);
+let activeDay=days[new Date().getDay()===0?6:new Date().getDay()-1]||'Mon';
+
+function renderSchedule(){
+  dayTabs.innerHTML=days.map(d=>`<button onclick="setDay('${d}')" class="px-5 py-2 rounded-full text-sm font-semibold transition-all ${d===activeDay?'bg-nf-accent text-white':'bg-white/5 text-white/40 hover:bg-white/10'}">${d}</button>`).join('');
+  const content=document.getElementById('schedule-content');
+  const animeList=scheduleData[activeDay]||[];
+  content.innerHTML=animeList.map((title,i)=>{
+    const anime=animeData.find(a=>a.title===title)||animeData[i];
+    const time=`${8+i*4}:00`;
+    return `
+      <div class="bg-nf-card rounded-xl p-4 border border-white/5 flex items-center gap-4 hover:border-nf-accent/30 transition-all group cursor-pointer" onclick="openModal(${anime.id})">
+        <div class="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0">
+          <img src="${anime.poster}" class="w-full h-full object-cover" alt="${anime.title}" loading="lazy" onerror="this.src='https://cdn.myanimelist.net/images/anime/4/19644.jpg'">
+        </div>
+        <div class="flex-1 min-w-0">
+          <h4 class="text-sm font-semibold truncate group-hover:text-nf-accent transition-colors">${anime.title}</h4>
+          <p class="text-[10px] text-white/30">Episode ${Math.floor(Math.random()*20)+1} • ${time} JST</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-[10px] text-green-400 flex items-center gap-1"><span class="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span>Airing</span>
+          <button onclick="event.stopPropagation();showToast('🔔 Reminder set for ${anime.title}')" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-nf-accent/20 flex items-center justify-center transition-colors">
+            <i data-lucide="bell" class="w-3.5 h-3.5 text-white/40 group-hover:text-nf-accent"></i>
+          </button>
+        </div>
+      </div>`;
+  }).join('');
+  lucide.createIcons();
+}
+function setDay(d){activeDay=d;renderSchedule()}
+renderSchedule();
+
+const top10Row=document.getElementById('top10-row');
+top10Row.innerHTML=[...animeData].sort((a,b)=>b.rating-a.rating).slice(0,10).map((a,i)=>`<div class="flex-shrink-0 w-44 sm:w-52">${createAnimeCard(a,i+1)}</div>`).join('');
+
+// ============ 3D CARD TILT ============
+function tiltCard(e,el){
+  const inner=el.querySelector('.card-3d-inner');
+  const rect=el.getBoundingClientRect();
+  const x=e.clientX-rect.left;const y=e.clientY-rect.top;
+  const centerX=rect.width/2;const centerY=rect.height/2;
+  const rotateX=((y-centerY)/centerY)*-12;
+  const rotateY=((x-centerX)/centerX)*12;
+  inner.style.transform=`perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.05,1.05,1.05)`;
+}
+function resetCard(el){const inner=el.querySelector('.card-3d-inner');inner.style.transform='perspective(800px) rotateX(0) rotateY(0) scale3d(1,1,1)'}
+
+function scrollRow(id,dir){document.getElementById(id).scrollBy({left:dir*400,behavior:'smooth'})}
+
+function filterPopular(filter){
+  document.querySelectorAll('.filter-btn').forEach(btn=>{btn.classList.remove('bg-nf-accent','text-white');btn.classList.add('bg-white/5','text-white/50')});
+  document.querySelector(`.filter-btn[data-filter="${filter}"]`).classList.remove('bg-white/5','text-white/50');
+  document.querySelector(`.filter-btn[data-filter="${filter}"]`).classList.add('bg-nf-accent','text-white');
+  renderPopular(filter);
+}
+
+// ============ MODAL ============
+function openModal(id){
+  const anime=animeData.find(a=>a.id===id);if(!anime)return;
+  const modal=document.getElementById('episode-modal');
+  const content=document.getElementById('modal-content');
+  const epList=Array.from({length:Math.min(anime.episodes,24)},(_,i)=>`
+    <button onclick="showToast('▶ Playing ${anime.title} Episode ${i+1}')" class="flex items-center gap-3 p-3 rounded-lg hover:bg-white/5 transition-colors group">
+      <div class="w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center text-xs font-bold text-white/30 group-hover:bg-nf-accent group-hover:text-white transition-colors">${i+1}</div>
+      <div class="flex-1"><div class="text-xs font-semibold group-hover:text-nf-accent transition-colors">Episode ${i+1}</div><div class="text-[10px] text-white/30">24 min • ${anime.sub}</div></div>
+      <i data-lucide="play" class="w-4 h-4 text-white/20 group-hover:text-nf-accent transition-colors"></i>
+    </button>`).join('');
+  content.innerHTML=`
+    <div class="relative h-48 overflow-hidden">
+      <img src="${anime.poster}" class="w-full h-full object-cover" style="object-position:center 20%" alt="${anime.title}">
+      <div class="absolute inset-0 bg-gradient-to-t from-nf-surface via-nf-surface/50 to-transparent"></div>
+    </div>
+    <div class="px-6 pb-6 -mt-12 relative">
+      <div class="flex items-start gap-4">
+        <div class="w-20 h-28 rounded-xl overflow-hidden border-2 border-nf-surface shadow-xl flex-shrink-0">
+          <img src="${anime.poster}" class="w-full h-full object-cover" alt="${anime.title}">
+        </div>
+        <div class="flex-1 pt-2">
+          <h2 class="text-xl font-bold">${anime.title}</h2>
+          <div class="flex items-center gap-3 mt-2 text-xs text-white/40">
+            <span class="text-yellow-400 flex items-center gap-1"><i data-lucide="star" class="w-3 h-3 fill-current"></i>${anime.rating}</span>
+            <span>${anime.episodes} Episodes</span>
+            <span class="capitalize">${anime.genre}</span>
+            <span class="${anime.status==='Airing'?'text-green-400':'text-blue-400'}">${anime.status}</span>
+          </div>
+          <div class="flex gap-2 mt-3">
+            <button onclick="showToast('▶ Playing ${anime.title}')" class="bg-nf-accent hover:bg-nf-accentHover text-white text-xs font-semibold px-5 py-2 rounded-lg flex items-center gap-2 transition-colors"><i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i> Play Now</button>
+            <button onclick="showToast('✓ Added to list!')" class="bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"><i data-lucide="plus" class="w-3.5 h-3.5"></i> My List</button>
+          </div>
+        </div>
+      </div>
+      <div class="mt-6">
+        <h3 class="text-sm font-semibold mb-3 flex items-center gap-2"><i data-lucide="list" class="w-4 h-4 text-nf-accent"></i>Episodes</h3>
+        <div class="max-h-64 overflow-y-auto pr-2 space-y-1 scroll-row" style="scrollbar-width:thin;scrollbar-color:#333 transparent">${epList}</div>
+      </div>
+    </div>`;
+  modal.classList.remove('hidden');modal.classList.add('flex');lucide.createIcons();
+}
+function closeModal(){const modal=document.getElementById('episode-modal');modal.classList.add('hidden');modal.classList.remove('flex')}
+document.getElementById('episode-modal').addEventListener('click',(e)=>{if(e.target===e.currentTarget)closeModal()});
+
+// ============ TOAST ============
+function showToast(message){
+  const container=document.getElementById('toast-container');
+  const toast=document.createElement('div');
+  toast.className='toast-in bg-nf-surface border border-white/10 rounded-xl px-5 py-3 text-sm font-medium shadow-2xl flex items-center gap-3 min-w-[240px]';
+  toast.innerHTML=`<span>${message}</span>`;
+  container.appendChild(toast);
+  setTimeout(()=>{toast.classList.remove('toast-in');toast.classList.add('toast-out');setTimeout(()=>toast.remove(),400)},2500);
+}
+
+function randomAnime(){openModal(animeData[Math.floor(Math.random()*animeData.length)].id)}
+function toggleMobileMenu(){document.getElementById('mobile-menu').classList.toggle('hidden')}
+
+// ============ NAVBAR SCROLL ============
+window.addEventListener('scroll',()=>{
+  const nav=document.getElementById('navbar');
+  if(window.scrollY>50){nav.classList.add('bg-nf-bg/90','nav-blur','border-b','border-white/5')}
+  else{nav.classList.remove('bg-nf-bg/90','nav-blur','border-b','border-white/5')}
+});
+
+// ============ SCROLL REVEAL ============
+const observer=new IntersectionObserver((entries)=>{entries.forEach(entry=>{if(entry.isIntersecting){entry.target.style.opacity='1';entry.target.style.transform='translateY(0)'}})},{threshold:0.1,rootMargin:'0px 0px -50px 0px'});
+document.querySelectorAll('section').forEach(section=>{section.style.opacity='0';section.style.transform='translateY(30px)';section.style.transition='opacity 0.8s ease-out, transform 0.8s ease-out';observer.observe(section)});
+document.getElementById('hero').style.opacity='1';document.getElementById('hero').style.transform='none';
+
+lucide.createIcons();
+</script>
+</body>
+</html>
